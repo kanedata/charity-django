@@ -123,6 +123,8 @@ class Command(BaseCommand):
             "who_the_charity_helps",
             "how_the_charity_works",
         ]:
+            if not record.get(k):
+                record[k] = ""
             record[k] = record.get(k, "").split(",")
             for classification_record in record[k]:
                 if classification_record.strip():
@@ -220,4 +222,8 @@ class Command(BaseCommand):
                     )
 
                 self._execute_many(cursor, statement, values)
-                self.logger("Finished table insert [{}]".format(object._meta.db_table))
+                self.logger(
+                    "Finished table insert [{}] - inserted {} records".format(
+                        object._meta.db_table, len(values)
+                    )
+                )
