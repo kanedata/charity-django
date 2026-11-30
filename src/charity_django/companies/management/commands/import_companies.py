@@ -139,6 +139,7 @@ class Command(BaseCommand):
 
         found_files = False
         for link in self.get_file_links():
+            print(link)
             found_files = True
         if not found_files:
             raise CommandError("No files present")
@@ -236,11 +237,15 @@ class Command(BaseCommand):
             file_response.raise_for_status()
             self.parse_file(file_response, link)
 
-        self.files = {}
+        files_found = False
         for link in self.get_file_links():
             self.logger("Fetching: {}".format(link))
             try:
                 fetch_one_file(link)
+                files_found = True
+            except zipfile.BadZipFile as err:
+                self.logger("Error fetching: {}".format(link), error=True)
+                self.logger(str(err), error=True)
             except requests.exceptions.ChunkedEncodingError as err:
                 self.logger("Error fetching: {}".format(link), error=True)
                 self.logger(str(err), error=True)
@@ -251,7 +256,7 @@ class Command(BaseCommand):
             if getattr(self, "sample", None):
                 break
 
-        if len(self.files) == 0:
+        if not files_found:
             raise CommandError("No company files found")
 
     def parse_file(self, response, source_url):
