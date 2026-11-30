@@ -7,11 +7,12 @@ import random
 import re
 import zipfile
 from collections import defaultdict
+from typing import Generator
 
 import requests
 import tqdm
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import connections, router, transaction
 from requests_html import HTMLSession
 
@@ -133,7 +134,15 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         self.debug = options["debug"]
         self.sample = options["sample"]
+        self.set_session(install_cache=options["cache"])
         db = router.db_for_write(Company)
+
+        found_files = False
+        for link in self.get_file_links():
+            found_files = True
+        if not found_files:
+            raise CommandError("No files present")
+
         with transaction.atomic(using=db), connections[db].cursor() as cursor:
             new_tables = []
 
@@ -168,7 +177,6 @@ class Command(BaseCommand):
                 self.logger(f"Truncating {m.__name__} db table - finished")
 
             # import the new data
-            self.set_session(install_cache=options["cache"])
             self.fetch_file()
 
             # copy in old data that doesn't exist in the new data
@@ -211,6 +219,13 @@ class Command(BaseCommand):
         else:
             self.session = HTMLSession()
 
+    def get_file_links(self) -> Generator[str, None, None]:
+        response = self.session.get(self.start_url)
+        response.raise_for_status()
+        for link in sorted(response.html.absolute_links):
+            if self.zip_regex.match(link):
+                yield link
+
     def fetch_file(self):
         def fetch_one_file(link):
             file_response = self.session.get(link)
@@ -222,22 +237,22 @@ class Command(BaseCommand):
             self.parse_file(file_response, link)
 
         self.files = {}
-        response = self.session.get(self.start_url)
-        response.raise_for_status()
-        for link in sorted(response.html.absolute_links):
-            if self.zip_regex.match(link):
-                self.logger("Fetching: {}".format(link))
-                try:
-                    fetch_one_file(link)
-                except requests.exceptions.ChunkedEncodingError as err:
-                    self.logger("Error fetching: {}".format(link), error=True)
-                    self.logger(str(err), error=True)
-                except requests.exceptions.ConnectionError as err:
-                    self.logger("Retrying: Error fetching: {}".format(link), error=True)
-                    self.logger(str(err), error=True)
-                    fetch_one_file(link)
-                if getattr(self, "sample", None):
-                    break
+        for link in self.get_file_links():
+            self.logger("Fetching: {}".format(link))
+            try:
+                fetch_one_file(link)
+            except requests.exceptions.ChunkedEncodingError as err:
+                self.logger("Error fetching: {}".format(link), error=True)
+                self.logger(str(err), error=True)
+            except requests.exceptions.ConnectionError as err:
+                self.logger("Retrying: Error fetching: {}".format(link), error=True)
+                self.logger(str(err), error=True)
+                fetch_one_file(link)
+            if getattr(self, "sample", None):
+                break
+
+        if len(self.files) == 0:
+            raise CommandError("No company files found")
 
     def parse_file(self, response, source_url):
         self.logger("Opening: {}".format(source_url))
