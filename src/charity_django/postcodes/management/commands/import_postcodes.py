@@ -14,10 +14,7 @@ from django.conf import settings
 from django.db import connections, models, router, transaction
 
 from charity_django.postcodes.management.commands._base import BaseCommand
-from charity_django.postcodes.models import (
-    GeoCode,
-    Postcode,
-)
+from charity_django.postcodes.models import GeoCode, Postcode
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -48,7 +45,7 @@ POSTCODE_FILE_FIELDS = {
     "msoa21cd": "MSOA21",
     "wz11cd": "WZ11",
     "sicblXXcd": "SICBL",
-    "bua24cd": "BUA11",
+    "buaXXcd": "BUA11",
     "ruc21ind": "RU21IND",
     "oac11ind": "OAC11",
     "oac21ind": "OAC21",
