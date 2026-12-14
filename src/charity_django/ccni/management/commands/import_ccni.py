@@ -125,7 +125,8 @@ class Command(BaseCommand):
         ]:
             if not record.get(k):
                 record[k] = ""
-            record[k] = record.get(k, "").split(",")
+            record[k] = record.get(k, "").replace(", ", "XXXCOMMAREPLACEXXX").split(",")
+            record[k] = [x.replace("XXXCOMMAREPLACEXXX", ", ") for x in record[k]]
             for classification_record in record[k]:
                 if classification_record.strip():
                     self.charity_classification.add(

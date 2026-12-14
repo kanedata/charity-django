@@ -399,8 +399,7 @@ class CharityClassification(models.Model):
         choices=ClassificationTypes.choices,
         verbose_name="Classification type",
     )
-    classification = models.CharField(
-        max_length=255,
+    classification = models.TextField(
         verbose_name="Classification",
     )
 
