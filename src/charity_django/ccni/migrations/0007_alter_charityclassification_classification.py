@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('ccni', '0006_charityfinancialyear'),
+        ("ccni", "0006_charityfinancialyear"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='charityclassification',
-            name='classification',
-            field=models.TextField(verbose_name='Classification'),
+            model_name="charityclassification",
+            name="classification",
+            field=models.TextField(verbose_name="Classification"),
         ),
     ]
