@@ -139,7 +139,7 @@ class Command(BaseCommand):
 
         found_files = False
         for link in self.get_file_links():
-            print(link)
+            self.logger(f"Found file link: {link}")
             found_files = True
         if not found_files:
             raise CommandError("No files present")
@@ -292,6 +292,10 @@ class Command(BaseCommand):
         row = {k.strip().replace(".", "_"): row[k] for k in row}
         row = self.clean_fields(row)
         row = self.clean_categories(row)
+
+        if not row.get("CompanyName") or not row.get("CompanyNumber"):
+            self.logger("Missing CompanyName or CompanyNumber")
+            return
 
         previous_names = {}
         sic_codes = []
