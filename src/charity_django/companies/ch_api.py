@@ -1,6 +1,10 @@
 import datetime as dt
+from collections import deque
 from dataclasses import dataclass
 from enum import Enum
+from functools import lru_cache
+from threading import Lock
+from time import monotonic, sleep
 from typing import Generator, Literal
 
 import requests
@@ -286,6 +290,33 @@ class CompaniesHouseAccount:
         return FileTypes.PDF.value in self.resources.keys()
 
 
+# https://developer-specs.company-information.service.gov.uk/guides/rateLimiting
+_REQUEST_LIMIT = 600
+_WINDOW_SECONDS = 300
+_rate_lock = Lock()
+
+
+@lru_cache(maxsize=128)
+def _request_times(key_hash: int) -> deque[float]:
+    # Share recent requests across clients without retaining API keys in the cache.
+    return deque()
+
+
+def _wait_for_slot(api_key):
+    while True:
+        with _rate_lock:
+            times = _request_times(hash(api_key))
+            now = monotonic()
+            while times and now - times[0] >= _WINDOW_SECONDS:
+                times.popleft()
+            if len(times) < _REQUEST_LIMIT:
+                times.append(now)
+                return
+            delay = _WINDOW_SECONDS - (now - times[0])
+        # Let other keys proceed and recheck in case another caller gets there first.
+        sleep(delay)
+
+
 class CompaniesHouseAPI:
     FILING_HISTORY_URL = "https://api.company-information.service.gov.uk/company/{company_number}/filing-history?category=accounts"
     DOC_METADATA_URL = (
@@ -300,10 +331,14 @@ class CompaniesHouseAPI:
         self.session = session or requests.Session()
         self.session.auth = (self.api_key, "")
 
-    def _fetch_url(self, url):
-        response = self.session.get(url)
+    def _get(self, url, **kwargs):
+        _wait_for_slot(self.api_key)
+        response = self.session.get(url, **kwargs)
         response.raise_for_status()
-        return response.json()
+        return response
+
+    def _fetch_url(self, url):
+        return self._get(url).json()
 
     def get_company(self, company_number: str) -> dict:
         url = self.COMPANY_PROFILE_URL.format(company_number=company_number)
@@ -318,12 +353,11 @@ class CompaniesHouseAPI:
             if item["type"] != "AA":
                 continue
             if item.get("links", {}).get("document_metadata"):
-                q = self.session.get(item["links"]["document_metadata"])
-                q.raise_for_status()
+                metadata = self._fetch_url(item["links"]["document_metadata"])
                 item = CompaniesHouseAccount(
                     **{
                         **item,
-                        **q.json(),
+                        **metadata,
                     }
                 )
                 yield item
@@ -333,10 +367,9 @@ class CompaniesHouseAPI:
             ixbrl_url = account.links.get("document")
             if not ixbrl_url:
                 raise ValueError("No document available")
-            ixbrl_response = self.session.get(
+            ixbrl_response = self._get(
                 ixbrl_url, headers={"Accept": "application/xhtml+xml"}
             )
-            ixbrl_response.raise_for_status()
             return ixbrl_response.content
         else:
             raise ValueError("No IXBRL document available")
